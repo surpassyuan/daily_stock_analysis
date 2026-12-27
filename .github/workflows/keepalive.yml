@@ -1,0 +1,40 @@
+name: 自动保活
+
+"on":
+  schedule:
+    # 北京时间每月 1 日和 15 日 10:17。月中补查，避免月初漏跑。
+    - cron: '17 2 1,15 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-stock-analysis-keepalive
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    if: github.repository == 'surpassyuan/daily_stock_analysis' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: 每月仅更新一次保活月份
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=".github/keepalive.txt"
+          mkdir -p .github
+          date -u +%Y-%m > "$file"
+          git add -- "$file"
+          if git diff --cached --quiet -- "$file"; then
+            echo "本月已保活，跳过提交。"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: monthly keepalive $(cat "$file")" -- "$file"
+          git push origin HEAD:main
